@@ -45,7 +45,9 @@ class Const(Expr):
         if self.dtype == DType.STR:
             return "'" + str(self.value).replace("'", "''") + "'"
         if self.dtype == DType.TS:
-            return f"TS({self.value})"
+            from qengine.catalog import micros_to_ts
+
+            return f"TIMESTAMP '{micros_to_ts(self.value)}'"
         return repr(self.value)
 
 
