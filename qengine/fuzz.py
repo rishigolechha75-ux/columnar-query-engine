@@ -51,11 +51,39 @@ def build_fuzz_db(seed: int = 7, n_t: int = 400, n_u: int = 60) -> Database:
     return db
 
 
+def column_domains(db: Database) -> dict:
+    """Distinct non-null values per numeric column, keyed like "t.a".
+
+    Literals drawn from real data hit boundary cases (a literal equal to a
+    chunk's min or max) that uniformly random literals almost never produce.
+    """
+    out = {}
+    for alias in ("t", "u"):
+        t = db.tables[alias]
+        for c, d in t.schema.items():
+            if d not in (D.INT, D.FLOAT):
+                continue
+            vals = set()
+            for i in range(len(t.row_groups)):
+                vals.update(v for v in t.read(i, [c])[c].to_pylist() if v is not None)
+            out[f"{alias}.{c}"] = sorted(vals)
+    return out
+
+
 class QueryGen:
-    def __init__(self, rng: random.Random):
+    def __init__(self, rng: random.Random, domains: dict = None):
         self.r = rng
         self.num_cols = NUM_T
         self.str_cols = STR_T
+        self.domains = domains or {}
+
+    def lit_for(self, expr: str) -> str:
+        """A literal for comparing against expr; half the time a real value of that column."""
+        dom = self.domains.get(expr)
+        if dom and self.r.random() < 0.5:
+            v = self.r.choice(dom)
+            return repr(v) if isinstance(v, float) else str(v)
+        return self.num_lit()
 
     # -- leaves ----------------------------------------------------------
     def int_lit(self):
@@ -90,7 +118,8 @@ class QueryGen:
         if depth >= 2 or r < 0.55:
             k = self.r.random()
             if k < 0.40:
-                return f"{self.num(depth + 1)} {self.r.choice(['=', '<>', '<', '<=', '>', '>='])} {self.num_lit()}"
+                lhs = self.num(depth + 1)
+                return f"{lhs} {self.r.choice(['=', '<>', '<', '<=', '>', '>='])} {self.lit_for(lhs)}"
             if k < 0.50:
                 return f"{self.r.choice(self.str_cols)} {self.r.choice(['=', '<>', '<', '>='])} {self.str_lit()}"
             if k < 0.60:
@@ -180,7 +209,7 @@ CONFIGS = [("vector", True), ("vector", False), ("row", True), ("row", False)]
 
 
 def run_fuzz(n_queries: int, seed: int, db: Database, duck, configs=CONFIGS, max_failures: int = 20) -> FuzzReport:
-    gen = QueryGen(random.Random(seed))
+    gen = QueryGen(random.Random(seed), column_domains(db))
     rep = FuzzReport(mismatches={f"{e}{'' if o else '-noopt'}": 0 for e, o in configs})
     for _ in range(n_queries):
         sql = gen.query()

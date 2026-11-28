@@ -1,0 +1,100 @@
+{
+  "fuzz": {
+    "seed": 20261128,
+    "queries": 2000,
+    "compared": 2000,
+    "skipped_reference_error": 0,
+    "configs": [
+      "vector",
+      "vector-noopt",
+      "row",
+      "row-noopt"
+    ],
+    "mismatches": {
+      "vector": 0,
+      "vector-noopt": 0,
+      "row": 0,
+      "row-noopt": 0
+    },
+    "failures": [],
+    "seconds": 7.7
+  },
+  "mutation": {
+    "queries_per_mutant": 500,
+    "seed": 20261129,
+    "mutants": [
+      {
+        "compared": 500,
+        "detected": 10,
+        "example": "select count((9 / 2)) from t join u on t.a = u.n and u.v > 51 where not ((t.c >= 5 and t.f between 3 and 4))",
+        "name": "kleene_and_drops_null",
+        "killed": true
+      },
+      {
+        "compared": 500,
+        "detected": 4,
+        "example": "select (t.id / -8) from t where (t.f not in (17, 10, null) or (t.c between -12 and -5 or t.a >= -5)) order by 1 desc limit 23",
+        "name": "not_in_ignores_null_item",
+        "killed": true
+      },
+      {
+        "compared": 500,
+        "detected": 91,
+        "example": "select t.a from t where ((t.f <> 42.3 or t.a between 5 and 28) or t.f > -4) order by 1 desc limit 17",
+        "name": "nulls_sort_first_by_default",
+        "killed": true
+      },
+      {
+        "compared": 500,
+        "detected": 53,
+        "example": "select t.a, count(coalesce(t.id, 29)), sum((t.c + u.v)) from t left join u on t.s = u.k where t.a between -15 and -13 group by t.a having count(*) > 3",
+        "name": "left_join_drops_unmatched",
+        "killed": true
+      },
+      {
+        "compared": 500,
+        "detected": 28,
+        "example": "select t.c, t.s, count(distinct t.a), avg(t.f) from t where ((t.a not between -6 and 8 or t.f not in (10, 29)) or t.c <> 0) group by t.c, t.s",
+        "name": "sum_of_empty_group_is_zero",
+        "killed": true
+      },
+      {
+        "compared": 500,
+        "detected": 40,
+        "example": "select t.c, t.s, count(distinct t.a), avg(t.f) from t where ((t.a not between -6 and 8 or t.f not in (10, 29)) or t.c <> 0) group by t.c, t.s",
+        "name": "count_distinct_counts_null",
+        "killed": true
+      },
+      {
+        "compared": 500,
+        "detected": 1,
+        "example": "select t.a, t.c from t where ((t.c between 5 and 17 and t.a <= -7) and t.s like '_')",
+        "name": "zone_map_ge_off_by_one",
+        "killed": true
+      },
+      {
+        "compared": 500,
+        "detected": 21,
+        "example": "select avg(t.id), min((u.v * t.a)) from t left join u on t.a = u.n and u.v > 55 where u.k <> 'x'",
+        "name": "pushdown_where_below_left_join",
+        "killed": true
+      },
+      {
+        "compared": 500,
+        "detected": 12,
+        "example": "select (t.a // -4), (case when (t.id <> 257 or t.id <> 21) then t.a else abs(t.c) end) from t left join u on t.a = u.n",
+        "name": "int_division_floors",
+        "killed": true
+      },
+      {
+        "compared": 500,
+        "detected": 117,
+        "example": "select t.a, count(coalesce(t.id, 29)), sum((t.c + u.v)) from t left join u on t.s = u.k where t.a between -15 and -13 group by t.a having count(*) > 3",
+        "name": "join_null_keys_match",
+        "killed": true
+      }
+    ],
+    "killed": 10,
+    "total": 10
+  }
+}

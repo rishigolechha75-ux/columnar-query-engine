@@ -155,3 +155,15 @@ def test_optimized_and_unoptimized_scan_stats_differ(sorted_parquet):
     b = db.sql(q, optimize_plan=False)
     assert a.rows() == b.rows()
     assert a.stats.rows_scanned < b.stats.rows_scanned
+
+
+def test_zone_map_boundary_values_are_not_skipped(sorted_parquet):
+    """A literal equal to a row group's max (or min) must keep that row group."""
+    db = Database()
+    db.register_parquet("nums", sorted_parquet)
+    res = db.sql("select count(*) from nums where k >= 299")
+    assert res.rows() == [(701,)] and res.stats.row_groups_skipped == 2
+    res = db.sql("select count(*) from nums where k <= 300")
+    assert res.rows() == [(301,)] and res.stats.row_groups_skipped == 6
+    res = db.sql("select count(*) from nums where 199 < k")
+    assert res.rows() == [(800,)] and res.stats.row_groups_skipped == 2
