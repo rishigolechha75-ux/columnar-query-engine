@@ -16,7 +16,7 @@ import pyarrow as pa
 import pyarrow.compute as pc
 import pyarrow.parquet as pq
 
-from qengine.types import Column, DType
+from qengine.types import Column, DType, dictionary_encode
 
 EPOCH = dt.datetime(1970, 1, 1)
 
@@ -79,6 +79,17 @@ def arrow_to_column(arr, dtype: DType) -> Column:
     """Convert a pyarrow (Chunked)Array to a Column with a validity mask."""
     if isinstance(arr, pa.ChunkedArray):
         arr = arr.combine_chunks()
+    if dtype == DType.STR:
+        if not pa.types.is_dictionary(arr.type):
+            arr = pc.dictionary_encode(arr)
+        valid = None
+        if arr.null_count:
+            valid = np.asarray(arr.is_valid().to_numpy(zero_copy_only=False), dtype=bool)
+        codes = pc.fill_null(arr.indices, 0).to_numpy(zero_copy_only=False).astype(np.int32)
+        dictionary = arr.dictionary.to_numpy(zero_copy_only=False).astype(object)
+        if len(dictionary) == 0:
+            dictionary = np.array([""], dtype=object)
+        return Column(dtype, codes, valid, dictionary)
     valid = None
     if arr.null_count:
         valid = np.asarray(arr.is_valid().to_numpy(zero_copy_only=False), dtype=bool)
@@ -106,8 +117,11 @@ class ParquetTable(Table):
     def __init__(self, name: str, path: str):
         self.name = name
         self.path = path
-        self.file = pq.ParquetFile(path)
-        arrow_schema = self.file.schema_arrow
+        probe = pq.ParquetFile(path)
+        arrow_schema = probe.schema_arrow
+        str_cols = [f.name for f in arrow_schema if pa.types.is_string(f.type) or pa.types.is_large_string(f.type)]
+        # read_dictionary keeps Parquet's dictionary pages as Arrow dictionaries (no string decode)
+        self.file = pq.ParquetFile(path, read_dictionary=str_cols) if str_cols else probe
         self.schema = {}
         self._arrow_names = {}
         for f in arrow_schema:
@@ -176,10 +190,15 @@ class MemoryTable(Table):
                 break
             idx = slice(start, min(start + chunk_size, n))
             chunk = {c: col.take(idx) for c, col in cols.items()}
+            for c, col in chunk.items():
+                if col.dtype == DType.STR:
+                    codes, dictionary = dictionary_encode(col.values)
+                    chunk[c] = Column(DType.STR, codes, col.valid, dictionary if len(dictionary) else
+                                      np.array([""], dtype=object))
             stats = {}
             for c, col in chunk.items():
                 vm = col.valid_mask()
-                vals = col.values[vm]
+                vals = col.plain_values[vm]
                 if self.schema[c] == DType.FLOAT:
                     vals = vals[~np.isnan(vals.astype(float))]
                 lo = hi = None

@@ -60,6 +60,8 @@ def round_half_away(y: np.ndarray) -> np.ndarray:
 
 
 def _as(col: Column, dtype: DType) -> np.ndarray:
+    if col.dictionary is not None:
+        return col.plain_values
     if dtype == DType.FLOAT:
         return col.values.astype(np.float64, copy=False)
     if dtype == DType.INT:
@@ -81,24 +83,18 @@ def evaluate(e: Expr, b: Batch) -> Column:
         return _arith(e, evaluate(e.left, b), evaluate(e.right, b))
     if isinstance(e, Compare):
         l, r = evaluate(e.left, b), evaluate(e.right, b)
-        lv, rv = l.values, r.values
+        op = e.op
+        # Dictionary fast path: compare the constant against each distinct string once.
+        if l.dictionary is not None and isinstance(e.right, Const) and e.right.value is not None:
+            res = _cmp(op, l.dictionary, np.array([e.right.value] * len(l.dictionary), dtype=object))[l.values]
+            return Column(DType.BOOL, res, l.valid)
+        if r.dictionary is not None and isinstance(e.left, Const) and e.left.value is not None:
+            res = _cmp(op, np.array([e.left.value] * len(r.dictionary), dtype=object), r.dictionary)[r.values]
+            return Column(DType.BOOL, res, r.valid)
+        lv, rv = l.plain_values, r.plain_values
         if l.dtype == DType.STR or r.dtype == DType.STR:
             lv, rv = lv.astype(object), rv.astype(object)
-        op = e.op
-        with np.errstate(invalid="ignore"):
-            if op == "=":
-                res = lv == rv
-            elif op == "<>":
-                res = lv != rv
-            elif op == "<":
-                res = lv < rv
-            elif op == "<=":
-                res = lv <= rv
-            elif op == ">":
-                res = lv > rv
-            else:
-                res = lv >= rv
-        return Column(DType.BOOL, np.asarray(res, dtype=bool), and_valid(l.valid, r.valid))
+        return Column(DType.BOOL, _cmp(op, lv, rv), and_valid(l.valid, r.valid))
     if isinstance(e, Logic):
         parts = [_bool_parts(evaluate(a, b)) for a in e.args]
         if e.op == "AND":
@@ -128,7 +124,9 @@ def evaluate(e: Expr, b: Batch) -> Column:
         c = evaluate(e.arg, b)
         items = [i.value for i in e.items if i.value is not None]
         has_null = any(i.value is None for i in e.items)
-        if items:
+        if items and c.dictionary is not None:
+            hit = np.isin(c.dictionary, np.array(items, dtype=object))[c.values]
+        elif items:
             vals = c.values.astype(object) if c.dtype == DType.STR else c.values
             hit = np.isin(vals, np.array(items, dtype=object if c.dtype == DType.STR else None))
         else:
@@ -139,8 +137,13 @@ def evaluate(e: Expr, b: Batch) -> Column:
     if isinstance(e, LikeE):
         c = evaluate(e.arg, b)
         rx = like_to_regex(e.pattern)
-        hit = np.fromiter((rx.fullmatch(s) is not None for s in c.values), dtype=bool, count=n)
+        src = c.dictionary if c.dictionary is not None else c.values
+        hit = np.fromiter((rx.fullmatch(s) is not None for s in src), dtype=bool, count=len(src))
+        if c.dictionary is not None:
+            hit = hit[c.values]
         return Column(DType.BOOL, ~hit if e.negated else hit, c.valid)
+    if isinstance(e, CaseE) and e.dtype == DType.STR:
+        return _case_str(e, b)
     if isinstance(e, CaseE):
         out_t = e.dtype if e.dtype != DType.NULL else DType.INT
         values = np.full(n, out_t.placeholder(), dtype=out_t.numpy_dtype())
@@ -166,11 +169,56 @@ def evaluate(e: Expr, b: Batch) -> Column:
     raise ExecError(f"cannot evaluate {type(e).__name__}")
 
 
+def _cmp(op: str, lv, rv) -> np.ndarray:
+    with np.errstate(invalid="ignore"):
+        if op == "=":
+            res = lv == rv
+        elif op == "<>":
+            res = lv != rv
+        elif op == "<":
+            res = lv < rv
+        elif op == "<=":
+            res = lv <= rv
+        elif op == ">":
+            res = lv > rv
+        else:
+            res = lv >= rv
+    return np.asarray(res, dtype=bool)
+
+
+def _case_str(e: CaseE, b: Batch) -> Column:
+    """CASE producing VARCHAR. Branch results are dictionary-unified so the
+    output stays dictionary-encoded (cheap to group by)."""
+    from qengine.types import unify_dictionaries
+
+    n = b.n
+    branches = [(evaluate(c, b), evaluate(v, b)) for c, v in e.whens]
+    default = evaluate(e.default, b) if e.default is not None else Column.full(DType.STR, None, n)
+    vals = [v for _, v in branches] + [default]
+    if all(v.dictionary is not None for v in vals):
+        dictionary, codes_list = unify_dictionaries(vals)
+        out = np.zeros(n, dtype=np.int32)
+    else:
+        dictionary, codes_list = None, [v.plain_values for v in vals]
+        out = np.full(n, "", dtype=object)
+    valid = np.zeros(n, bool)
+    remaining = np.ones(n, bool)
+    for (cond, v), codes in zip(branches, codes_list):
+        cv, cm = _bool_parts(cond)
+        take = remaining & cv & cm
+        out[take] = codes[take]
+        valid[take] = v.valid_mask()[take]
+        remaining &= ~take
+    out[remaining] = codes_list[-1][remaining]
+    valid[remaining] = default.valid_mask()[remaining]
+    return Column(DType.STR, out, None if valid.all() else valid, dictionary)
+
+
 def _arith(e: Arith, l: Column, r: Column) -> Column:
     valid = and_valid(l.valid, r.valid)
     op = e.op
     if op == "||":
-        vals = np.array([a + c for a, c in zip(l.values, r.values)], dtype=object)
+        vals = np.array([a + c for a, c in zip(l.plain_values, r.plain_values)], dtype=object)
         return Column(DType.STR, vals, valid)
     work = DType.FLOAT if op == "/" else e.dtype
     a, c = _as(l, work), _as(r, work)
@@ -208,6 +256,7 @@ def cast_column(c: Column, t: DType) -> Column:
     if s == DType.NULL:
         return Column.full(t, None, len(c))
     valid = c.valid
+    c = c.decoded()
     if t == DType.FLOAT:
         if s == DType.STR:
             return Column(t, np.array([float(x) if ok else 0.0 for x, ok in zip(c.values, c.valid_mask())]), valid)
@@ -285,9 +334,16 @@ def _func(e: FuncE, args: list, n: int) -> Column:
         return Column(out_t, values, None if valid.all() else valid)
     if name in ("lower", "upper"):
         f = str.lower if name == "lower" else str.upper
-        return Column(DType.STR, np.array([f(s) for s in args[0].values], dtype=object), args[0].valid)
+        c = args[0]
+        if c.dictionary is not None:
+            return Column(DType.STR, c.values, c.valid, np.array([f(s) for s in c.dictionary], dtype=object))
+        return Column(DType.STR, np.array([f(s) for s in c.values], dtype=object), c.valid)
     if name == "length":
-        return Column(DType.INT, np.array([len(s) for s in args[0].values], dtype=np.int64), args[0].valid)
+        c = args[0]
+        if c.dictionary is not None:
+            lens = np.array([len(s) for s in c.dictionary], dtype=np.int64)
+            return Column(DType.INT, lens[c.values], c.valid)
+        return Column(DType.INT, np.array([len(s) for s in c.values], dtype=np.int64), c.valid)
     raise ExecError(f"unknown function {name}")
 
 

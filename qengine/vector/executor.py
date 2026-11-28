@@ -136,27 +136,24 @@ def _join(node: Join, stats: ExecStats):
             yield out
 
 
-def _segment_minmax(vals: Column, gid: np.ndarray, n_groups: int, want_max: bool):
-    """Per-group min/max via a single lexsort on (group, value-rank)."""
-    m = vals.valid_mask()
-    g = gid[m]
-    v = vals.values[m]
-    out_valid = np.zeros(n_groups, bool)
-    out = np.full(n_groups, vals.dtype.placeholder(), dtype=vals.dtype.numpy_dtype())
-    if len(g) == 0:
-        return out, out_valid
-    rank, _ = factorize(Column(vals.dtype, v))
-    order = np.lexsort((rank, g))
-    gs = g[order]
-    if want_max:
-        last = np.flatnonzero(np.r_[gs[1:] != gs[:-1], True])
-        pick = order[last]
-    else:
-        first = np.flatnonzero(np.r_[True, gs[1:] != gs[:-1]])
-        pick = order[first]
-    out[g[pick]] = v[pick]
-    out_valid[g[pick]] = True
-    return out, out_valid
+def _segment_minmax(vals: Column, m: np.ndarray, gid: np.ndarray, n_groups: int, want_max: bool) -> Column:
+    """Per-group min/max of the rows in mask m via one lexsort on (group, value rank)."""
+    idx = np.flatnonzero(m)
+    pick_row = np.zeros(n_groups, dtype=np.int64)
+    ok = np.zeros(n_groups, bool)
+    if len(idx):
+        g = gid[idx]
+        rank, _ = factorize(vals.take(idx))
+        order = np.lexsort((rank, g))
+        gs = g[order]
+        if want_max:
+            sel = np.flatnonzero(np.r_[gs[1:] != gs[:-1], True])
+        else:
+            sel = np.flatnonzero(np.r_[True, gs[1:] != gs[:-1]])
+        pick_row[gs[sel]] = idx[order[sel]]
+        ok[gs[sel]] = True
+    out = vals.take(pick_row) if len(vals) else Column.full(vals.dtype, None, n_groups)
+    return Column(out.dtype, out.values, None if ok.all() else ok, out.dictionary)
 
 
 def compute_agg(a: AggCall, arg: Column, gid: np.ndarray, n_groups: int) -> Column:
@@ -187,8 +184,7 @@ def compute_agg(a: AggCall, arg: Column, gid: np.ndarray, n_groups: int) -> Colu
             return Column(DType.FLOAT, s, valid)
         with np.errstate(all="ignore"):
             return Column(DType.FLOAT, np.where(empty, 0.0, s / np.maximum(cnt, 1)), valid)
-    vals, ok = _segment_minmax(Column(arg.dtype, arg.values, m), gid, n_groups, a.name == "max")
-    return Column(arg.dtype, vals, None if ok.all() else ok)
+    return _segment_minmax(arg, m, gid, n_groups, a.name == "max")
 
 
 def _aggregate(node: Aggregate, stats: ExecStats):
