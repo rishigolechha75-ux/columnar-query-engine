@@ -1,0 +1,563 @@
+{
+  "dataset": {
+    "source": "NYC TLC Yellow Taxi Trip Records, Jan-Mar 2024 (NYC Open Data)",
+    "trips_rows": 9554757,
+    "trips_row_groups": 73,
+    "trips_columns": 19,
+    "zones_rows": 265
+  },
+  "machine": {
+    "platform": "macOS-27.0.1-arm64-arm-64bit",
+    "machine": "arm64",
+    "cpu_count": 10,
+    "python": "3.12.14",
+    "numpy": "2.5.5",
+    "pyarrow": "26.0.1",
+    "duckdb": "2.0.1"
+  },
+  "runs_per_config": 5,
+  "queries": {
+    "Q1_count": {
+      "sql": "select count(*) from trips",
+      "columns_read": {
+        "trips": 0
+      },
+      "vector": {
+        "median_ms": 16.13,
+        "min_ms": 16.04,
+        "runs": 5,
+        "rows_scanned": 9554757,
+        "row_groups_skipped": 0,
+        "row_groups_total": 73,
+        "matches_duckdb": true
+      },
+      "vector_noopt": {
+        "median_ms": 204.94,
+        "min_ms": 200.25,
+        "runs": 3,
+        "rows_scanned": 9554757,
+        "row_groups_skipped": 0,
+        "matches_duckdb": true
+      },
+      "duckdb_1t": {
+        "median_ms": 1.25,
+        "min_ms": 1.23,
+        "runs": 5
+      },
+      "duckdb_mt": {
+        "median_ms": 1.21,
+        "min_ms": 1.14,
+        "runs": 5
+      }
+    },
+    "Q2_payment_agg": {
+      "sql": "select payment_type, count(*), avg(fare_amount), sum(tip_amount) from trips group by payment_type order by payment_type",
+      "columns_read": {
+        "trips": 3
+      },
+      "vector": {
+        "median_ms": 250.75,
+        "min_ms": 240.44,
+        "runs": 5,
+        "rows_scanned": 9554757,
+        "row_groups_skipped": 0,
+        "row_groups_total": 73,
+        "matches_duckdb": true
+      },
+      "vector_noopt": {
+        "median_ms": 411.61,
+        "min_ms": 408.62,
+        "runs": 3,
+        "rows_scanned": 9554757,
+        "row_groups_skipped": 0,
+        "matches_duckdb": true
+      },
+      "duckdb_1t": {
+        "median_ms": 82.93,
+        "min_ms": 82.62,
+        "runs": 5
+      },
+      "duckdb_mt": {
+        "median_ms": 16.37,
+        "min_ms": 15.75,
+        "runs": 5
+      }
+    },
+    "Q3_week_range": {
+      "sql": "select count(*), avg(trip_distance), max(total_amount) from trips where tpep_pickup_datetime >= timestamp '2024-02-10' and tpep_pickup_datetime < timestamp '2024-02-17'",
+      "columns_read": {
+        "trips": 3
+      },
+      "vector": {
+        "median_ms": 91.58,
+        "min_ms": 90.56,
+        "runs": 5,
+        "rows_scanned": 917504,
+        "row_groups_skipped": 66,
+        "row_groups_total": 73,
+        "matches_duckdb": true
+      },
+      "vector_noopt": {
+        "median_ms": 293.57,
+        "min_ms": 285.37,
+        "runs": 3,
+        "rows_scanned": 9554757,
+        "row_groups_skipped": 0,
+        "matches_duckdb": true
+      },
+      "duckdb_1t": {
+        "median_ms": 9.16,
+        "min_ms": 9.05,
+        "runs": 5
+      },
+      "duckdb_mt": {
+        "median_ms": 3.89,
+        "min_ms": 3.61,
+        "runs": 5
+      }
+    },
+    "Q4_borough_join": {
+      "sql": "select z.borough, count(*), avg(t.total_amount) from trips t join zones z on t.pulocationid = z.locationid group by z.borough order by 2 desc, 1",
+      "columns_read": {
+        "t": 2,
+        "z": 2
+      },
+      "vector": {
+        "median_ms": 366.49,
+        "min_ms": 364.45,
+        "runs": 5,
+        "rows_scanned": 9555022,
+        "row_groups_skipped": 0,
+        "row_groups_total": 74,
+        "matches_duckdb": true
+      },
+      "vector_noopt": {
+        "median_ms": 638.7,
+        "min_ms": 630.52,
+        "runs": 3,
+        "rows_scanned": 9555022,
+        "row_groups_skipped": 0,
+        "matches_duckdb": true
+      },
+      "duckdb_1t": {
+        "median_ms": 80.03,
+        "min_ms": 79.92,
+        "runs": 5
+      },
+      "duckdb_mt": {
+        "median_ms": 16.25,
+        "min_ms": 16.0,
+        "runs": 5
+      }
+    },
+    "Q5_top_long_trip_zones": {
+      "sql": "select z.zone, count(*) as n from trips t join zones z on t.pulocationid = z.locationid where t.trip_distance > 10 group by z.zone order by n desc, z.zone limit 10",
+      "columns_read": {
+        "t": 2,
+        "z": 2
+      },
+      "vector": {
+        "median_ms": 60.2,
+        "min_ms": 59.49,
+        "runs": 5,
+        "rows_scanned": 9555022,
+        "row_groups_skipped": 0,
+        "row_groups_total": 74,
+        "matches_duckdb": true
+      },
+      "vector_noopt": {
+        "median_ms": 670.86,
+        "min_ms": 668.03,
+        "runs": 3,
+        "rows_scanned": 9555022,
+        "row_groups_skipped": 0,
+        "matches_duckdb": true
+      },
+      "duckdb_1t": {
+        "median_ms": 30.94,
+        "min_ms": 30.62,
+        "runs": 5
+      },
+      "duckdb_mt": {
+        "median_ms": 10.45,
+        "min_ms": 10.29,
+        "runs": 5
+      }
+    },
+    "Q6_hourly": {
+      "sql": "select hour(tpep_pickup_datetime) as h, count(*), avg(tip_amount) from trips group by h order by h",
+      "columns_read": {
+        "trips": 2
+      },
+      "vector": {
+        "median_ms": 213.56,
+        "min_ms": 211.83,
+        "runs": 5,
+        "rows_scanned": 9554757,
+        "row_groups_skipped": 0,
+        "row_groups_total": 73,
+        "matches_duckdb": true
+      },
+      "vector_noopt": {
+        "median_ms": 359.24,
+        "min_ms": 356.26,
+        "runs": 3,
+        "rows_scanned": 9554757,
+        "row_groups_skipped": 0,
+        "matches_duckdb": true
+      },
+      "duckdb_1t": {
+        "median_ms": 115.49,
+        "min_ms": 114.79,
+        "runs": 5
+      },
+      "duckdb_mt": {
+        "median_ms": 20.7,
+        "min_ms": 20.48,
+        "runs": 5
+      }
+    },
+    "Q7_tip_buckets": {
+      "sql": "select case when tip_amount = 0 then 'none' when tip_amount < 0.15 * fare_amount then 'low' else 'high' end as bucket, count(*) from trips where payment_type = 1 group by bucket order by bucket",
+      "columns_read": {
+        "trips": 3
+      },
+      "vector": {
+        "median_ms": 300.19,
+        "min_ms": 299.0,
+        "runs": 5,
+        "rows_scanned": 9554757,
+        "row_groups_skipped": 0,
+        "row_groups_total": 73,
+        "matches_duckdb": true
+      },
+      "vector_noopt": {
+        "median_ms": 841.46,
+        "min_ms": 838.17,
+        "runs": 3,
+        "rows_scanned": 9554757,
+        "row_groups_skipped": 0,
+        "matches_duckdb": true
+      },
+      "duckdb_1t": {
+        "median_ms": 118.47,
+        "min_ms": 117.74,
+        "runs": 5
+      },
+      "duckdb_mt": {
+        "median_ms": 24.07,
+        "min_ms": 23.7,
+        "runs": 5
+      }
+    },
+    "Q8_borough_pairs": {
+      "sql": "select pz.borough as pickup, dz.borough as dropoff, count(*) as n from trips t join zones pz on t.pulocationid = pz.locationid join zones dz on t.dolocationid = dz.locationid group by pz.borough, dz.borough order by n desc, pickup, dropoff limit 10",
+      "columns_read": {
+        "t": 2,
+        "pz": 2,
+        "dz": 2
+      },
+      "vector": {
+        "median_ms": 574.88,
+        "min_ms": 570.6,
+        "runs": 5,
+        "rows_scanned": 9555287,
+        "row_groups_skipped": 0,
+        "row_groups_total": 75,
+        "matches_duckdb": true
+      },
+      "vector_noopt": {
+        "median_ms": 952.18,
+        "min_ms": 948.18,
+        "runs": 3,
+        "rows_scanned": 9555287,
+        "row_groups_skipped": 0,
+        "matches_duckdb": true
+      },
+      "duckdb_1t": {
+        "median_ms": 83.48,
+        "min_ms": 82.81,
+        "runs": 5
+      },
+      "duckdb_mt": {
+        "median_ms": 18.45,
+        "min_ms": 17.92,
+        "runs": 5
+      }
+    },
+    "Q9_selective": {
+      "sql": "select vendorid, count(*), max(total_amount) from trips where fare_amount > 200 and passenger_count >= 4 group by vendorid order by vendorid",
+      "columns_read": {
+        "trips": 4
+      },
+      "vector": {
+        "median_ms": 70.01,
+        "min_ms": 69.49,
+        "runs": 5,
+        "rows_scanned": 9554757,
+        "row_groups_skipped": 0,
+        "row_groups_total": 73,
+        "matches_duckdb": true
+      },
+      "vector_noopt": {
+        "median_ms": 228.81,
+        "min_ms": 226.56,
+        "runs": 3,
+        "rows_scanned": 9554757,
+        "row_groups_skipped": 0,
+        "matches_duckdb": true
+      },
+      "duckdb_1t": {
+        "median_ms": 38.45,
+        "min_ms": 38.02,
+        "runs": 5
+      },
+      "duckdb_mt": {
+        "median_ms": 9.72,
+        "min_ms": 9.39,
+        "runs": 5
+      }
+    },
+    "Q10_first_week_daily": {
+      "sql": "select day(tpep_pickup_datetime) as d, count(*), sum(total_amount) from trips where tpep_pickup_datetime < timestamp '2024-01-08' group by d having count(*) > 50000 order by d",
+      "columns_read": {
+        "trips": 2
+      },
+      "vector": {
+        "median_ms": 18.68,
+        "min_ms": 18.44,
+        "runs": 5,
+        "rows_scanned": 655360,
+        "row_groups_skipped": 68,
+        "row_groups_total": 73,
+        "matches_duckdb": true
+      },
+      "vector_noopt": {
+        "median_ms": 209.02,
+        "min_ms": 208.76,
+        "runs": 3,
+        "rows_scanned": 9554757,
+        "row_groups_skipped": 0,
+        "matches_duckdb": true
+      },
+      "duckdb_1t": {
+        "median_ms": 7.57,
+        "min_ms": 7.56,
+        "runs": 5
+      },
+      "duckdb_mt": {
+        "median_ms": 3.66,
+        "min_ms": 3.54,
+        "runs": 5
+      }
+    },
+    "Q11_comma_join_airport": {
+      "sql": "select z.service_zone, count(*), avg(t.airport_fee) from trips t, zones z where t.dolocationid = z.locationid and t.airport_fee > 0 group by z.service_zone order by 1",
+      "columns_read": {
+        "t": 2,
+        "z": 2
+      },
+      "vector": {
+        "median_ms": 110.33,
+        "min_ms": 109.98,
+        "runs": 5,
+        "rows_scanned": 9555022,
+        "row_groups_skipped": 0,
+        "row_groups_total": 74,
+        "matches_duckdb": true
+      },
+      "vector_noopt": {
+        "skipped": "unoptimized plan is a 2.5-billion-pair cross join"
+      },
+      "duckdb_1t": {
+        "median_ms": 46.27,
+        "min_ms": 46.12,
+        "runs": 5
+      },
+      "duckdb_mt": {
+        "median_ms": 11.5,
+        "min_ms": 11.2,
+        "runs": 5
+      }
+    }
+  },
+  "sample": {
+    "trips_rows": 250000,
+    "queries": {
+      "Q1_count": {
+        "vector": {
+          "median_ms": 0.54,
+          "min_ms": 0.53,
+          "runs": 5,
+          "matches_duckdb": true
+        },
+        "row": {
+          "median_ms": 107.94,
+          "min_ms": 107.94,
+          "runs": 1,
+          "matches_duckdb": true
+        },
+        "speedup": 199.9
+      },
+      "Q2_payment_agg": {
+        "vector": {
+          "median_ms": 6.68,
+          "min_ms": 6.64,
+          "runs": 5,
+          "matches_duckdb": true
+        },
+        "row": {
+          "median_ms": 191.52,
+          "min_ms": 191.52,
+          "runs": 1,
+          "matches_duckdb": true
+        },
+        "speedup": 28.7
+      },
+      "Q3_week_range": {
+        "vector": {
+          "median_ms": 2.13,
+          "min_ms": 2.07,
+          "runs": 5,
+          "matches_duckdb": true
+        },
+        "row": {
+          "median_ms": 30.06,
+          "min_ms": 30.06,
+          "runs": 1,
+          "matches_duckdb": true
+        },
+        "speedup": 14.1
+      },
+      "Q4_borough_join": {
+        "vector": {
+          "median_ms": 10.53,
+          "min_ms": 10.37,
+          "runs": 5,
+          "matches_duckdb": true
+        },
+        "row": {
+          "median_ms": 258.22,
+          "min_ms": 258.22,
+          "runs": 1,
+          "matches_duckdb": true
+        },
+        "speedup": 24.5
+      },
+      "Q5_top_long_trip_zones": {
+        "vector": {
+          "median_ms": 2.34,
+          "min_ms": 2.31,
+          "runs": 5,
+          "matches_duckdb": true
+        },
+        "row": {
+          "median_ms": 129.8,
+          "min_ms": 129.8,
+          "runs": 1,
+          "matches_duckdb": true
+        },
+        "speedup": 55.5
+      },
+      "Q6_hourly": {
+        "vector": {
+          "median_ms": 6.78,
+          "min_ms": 6.68,
+          "runs": 5,
+          "matches_duckdb": true
+        },
+        "row": {
+          "median_ms": 236.88,
+          "min_ms": 236.88,
+          "runs": 1,
+          "matches_duckdb": true
+        },
+        "speedup": 34.9
+      },
+      "Q7_tip_buckets": {
+        "vector": {
+          "median_ms": 8.89,
+          "min_ms": 8.77,
+          "runs": 5,
+          "matches_duckdb": true
+        },
+        "row": {
+          "median_ms": 301.9,
+          "min_ms": 301.9,
+          "runs": 1,
+          "matches_duckdb": true
+        },
+        "speedup": 34.0
+      },
+      "Q8_borough_pairs": {
+        "vector": {
+          "median_ms": 16.04,
+          "min_ms": 15.9,
+          "runs": 5,
+          "matches_duckdb": true
+        },
+        "row": {
+          "median_ms": 351.7,
+          "min_ms": 351.7,
+          "runs": 1,
+          "matches_duckdb": true
+        },
+        "speedup": 21.9
+      },
+      "Q9_selective": {
+        "vector": {
+          "median_ms": 2.64,
+          "min_ms": 2.5,
+          "runs": 5,
+          "matches_duckdb": true
+        },
+        "row": {
+          "median_ms": 124.77,
+          "min_ms": 124.77,
+          "runs": 1,
+          "matches_duckdb": true
+        },
+        "speedup": 47.3
+      },
+      "Q10_first_week_daily": {
+        "vector": {
+          "median_ms": 0.86,
+          "min_ms": 0.85,
+          "runs": 5,
+          "matches_duckdb": true
+        },
+        "row": {
+          "median_ms": 29.61,
+          "min_ms": 29.61,
+          "runs": 1,
+          "matches_duckdb": true
+        },
+        "speedup": 34.4
+      },
+      "Q11_comma_join_airport": {
+        "vector": {
+          "median_ms": 3.69,
+          "min_ms": 3.65,
+          "runs": 5,
+          "matches_duckdb": true
+        },
+        "row": {
+          "median_ms": 136.6,
+          "min_ms": 136.6,
+          "runs": 1,
+          "matches_duckdb": true
+        },
+        "speedup": 37.0
+      }
+    }
+  },
+  "summary": {
+    "all_results_match_duckdb": true,
+    "vector_total_ms": 2072.8,
+    "duckdb_1t_total_ms": 614.0,
+    "duckdb_mt_total_ms": 136.3,
+    "optimizer_speedup_geomean": 3.61,
+    "vector_vs_row_speedup_geomean": 36.9,
+    "slowdown_vs_duckdb_1t_geomean": 3.6
+  }
+}
